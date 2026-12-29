@@ -15,6 +15,7 @@ from pathlib import Path, PurePosixPath
 
 import numpy as np
 from defusedxml.ElementTree import fromstring
+from defusedxml.minidom import parseString
 
 CORE = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 PRODUCTION = "http://schemas.microsoft.com/3dmanufacturing/production/2015/06"
@@ -59,6 +60,22 @@ def matrix(text=None):
 
 def matrix_text(value):
     return " ".join(format(float(n), ".12g") for n in value[:3, :].T.flat)
+
+
+def _prune_relationships(name, data, invalidated):
+    # Studio requires unprefixed OPC elements. Preserve the document's namespace declarations.
+    base = PurePosixPath(name).parent.parent.as_posix()
+    with parseString(data) as document:
+        changed = False
+        for relation in document.getElementsByTagNameNS("*", "Relationship"):
+            if relation.getAttribute("TargetMode") == "External":
+                continue
+            target = relation.getAttribute("Target")
+            resolved = posixpath.normpath(posixpath.join(base, target)).lstrip("/")
+            if resolved in invalidated:
+                relation.parentNode.removeChild(relation)
+                changed = True
+        return document.toxml(encoding="utf-8") if changed else data
 
 
 class Project:
@@ -408,20 +425,9 @@ class Project:
                             cleared = True
                 if cleared:
                     entries[MODEL_CONFIG] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
-            # Remove references to invalidated previews and slice artifacts as well as their contents.
-            for name, data in list(entries.items()):
+            for name, data in entries.items():
                 if name.endswith(".rels"):
-                    root = fromstring(data)
-                    removed = False
-                    for relation in list(root):
-                        target = relation.get("Target", "")
-                        base = str(PurePosixPath(name).parent.parent) if name != "_rels/.rels" else ""
-                        resolved = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join(base, target))
-                        if resolved in invalidated:
-                            root.remove(relation)
-                            removed = True
-                    if removed:
-                        entries[name] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+                    entries[name] = _prune_relationships(name, data, invalidated)
         path = Path(path)
         fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".3mf")
         os.close(fd)
