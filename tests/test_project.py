@@ -1,6 +1,7 @@
 import hashlib
 import json
 import zipfile
+from xml.dom.minidom import parseString
 
 import numpy as np
 import pytest
@@ -21,6 +22,26 @@ def test_atomic_revision_preserves_original(service, opened, project_file):
     assert "Metadata/plate_1.png" not in project.entries
     with pytest.raises(ValueError, match="Stale"):
         service.apply_settings(opened["project_id"], opened["revision"], {"wall_loops": 5})
+
+
+@pytest.mark.parametrize("name,preview", [
+    ("_rels/.rels", "/Metadata/plate_1.png"),
+    ("3D/_rels/3dmodel.model.rels", "../Metadata/plate_1.png"),
+])
+def test_preview_removal_preserves_studio_relationship_names(project_file, tmp_path, name, preview):
+    namespace = "http://schemas.openxmlformats.org/package/2006/relationships"
+    with zipfile.ZipFile(project_file, "a") as archive:
+        archive.writestr(name, f'<Relationships xmlns="{namespace}">'
+                         f'<Relationship Target="{preview}"/>'
+                         '<Relationship Target="/3D/3dmodel.model"/></Relationships>')
+    output = tmp_path / "edited.3mf"
+    Project(project_file).save(output)
+    with parseString(Project(output).entries[name]) as document:
+        root = document.documentElement
+        assert (root.tagName, root.namespaceURI) == ("Relationships", namespace)
+        assert [r.getAttribute("Target") for r in root.getElementsByTagName("Relationship")] == [
+            "/3D/3dmodel.model"
+        ]
 
 
 def test_invalid_batch_does_not_commit(service, opened):
