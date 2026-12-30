@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .catalog import Catalog
 from .preset_storage import (backup_directory, digest, directory, document, encode, preset_name,
-                             read_file, save_backup, write_file, write_lock)
+                             read_file, save_backup, write_file)
 
 IDENTITY = {"name", "type", "from", "inherits", "include", "instantiation", "version", "setting_id",
             "filament_id", "print_settings_id", "filament_settings_id", "id",
@@ -272,7 +272,7 @@ class Presets:
             raise ValueError("Preset name already exists")
         raw = encode(candidate)
         if not dry_run:
-            with directory(self._folder(target, kind)) as fd, write_lock(fd):
+            with directory(self._folder(target, kind), exclusive=True) as fd:
                 # Another cooperating creator may have used a different filename for the same internal name.
                 if name in self._index(target, kind):
                     raise ValueError("Preset name already exists")
@@ -292,7 +292,7 @@ class Presets:
             raise ValueError("Stale preset revision; read it again before updating")
         backup = digest(entry["raw"])
         if not dry_run:
-            with directory(self._folder(target, kind)) as fd, write_lock(fd):
+            with directory(self._folder(target, kind), exclusive=True) as fd:
                 old = read_file(fd, entry["filename"])
                 if digest(old) != expected_revision:
                     raise ValueError("Stale preset revision; another writer changed this preset")

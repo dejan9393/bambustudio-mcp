@@ -158,12 +158,14 @@ def test_root_symlink_and_backup_escape_are_rejected(preset_store,tmp_path):
 
 
 def test_concurrent_creators_do_not_overwrite(preset_store):
-    api,_,_=preset_store
+    api, config, _ = preset_store
     def attempt(_):
         try:return create(api)['written']
         except ValueError:return False
     with ThreadPoolExecutor(max_workers=2) as workers:
         assert sorted(workers.map(attempt,range(2)))==[False,True]
+    folder = Path(config["targets"]["desktop"]["root"]) / "process"
+    assert [p.name for p in folder.iterdir()] == ["My process.json"]
 
 
 def prepared_project(service, project_file, tmp_path, printer='Bambu Lab P1S 0.4 nozzle'):

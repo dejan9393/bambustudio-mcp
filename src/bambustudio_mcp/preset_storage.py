@@ -50,7 +50,7 @@ def preset_name(name):
 
 
 @contextlib.contextmanager
-def directory(path):
+def directory(path, *, exclusive=False):
     path = Path(path)
     if not path.is_absolute() or ".." in path.parts:
         raise ValueError("Preset roots must be absolute paths without traversal")
@@ -60,6 +60,8 @@ def directory(path):
             child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = child
+        if exclusive:
+            fcntl.flock(fd, fcntl.LOCK_EX)
         yield fd
     finally:
         os.close(fd)
@@ -75,19 +77,6 @@ def read_file(fd, name):
         if len(raw) > MAX_JSON:
             raise ValueError("Preset JSON exceeds 1 MiB")
         return raw
-
-
-@contextlib.contextmanager
-def write_lock(fd):
-    lock = os.open(".mcp-preset.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=fd)
-    try:
-        info = os.fstat(lock)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise ValueError("Unsafe preset lock")
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(lock)
 
 
 def write_file(fd, name, raw, replace=False):
