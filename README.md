@@ -2,7 +2,7 @@
 
 ### Less menu diving. More informed slices.
 
-![Platform: Linux x86-64](https://img.shields.io/badge/platform-Linux_x86--64-222222)
+![Platform: Linux and macOS](https://img.shields.io/badge/platform-Linux_and_macOS-222222)
 ![Transport: MCP stdio](https://img.shields.io/badge/MCP-stdio-7c3aed)
 ![Clients: Claude Code and Codex](https://img.shields.io/badge/clients-Claude_Code_%2B_Codex-0d9488)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue)](LICENSE)
@@ -92,7 +92,7 @@ Hardware limits apply. A P1S has one nozzle. Separate-nozzle support requires co
 
 ### 1. Prepare the server
 
-Use Linux x86-64, Python 3.11 or later, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Use macOS or Linux x86-64, Python 3.11 or later, and [uv](https://docs.astral.sh/uv/getting-started/installation/).
 Install Claude Code or Codex before its registration step.
 
 Open a terminal in this repository. Run these commands in the same shell:
@@ -106,7 +106,8 @@ mkdir -p "$BAMBUSTUDIO_MCP_DIR/runtime"
 ### 2. Get BambuStudio from GitHub Releases
 
 The supported runtime is **BambuStudio `02.09.02.65` (2.9.2.65 Public Release)**.
-The commands use the Ubuntu 24.04 AppImage from the [official release](https://github.com/bambulab/BambuStudio/releases/tag/v02.09.02.65).
+On macOS, use the [installed app](docs/installation.md#macos) and continue at step 4.
+The Linux commands use the Ubuntu 24.04 AppImage from the [official release](https://github.com/bambulab/BambuStudio/releases/tag/v02.09.02.65).
 Other Studio versions fail the exact version check. Existing 2.8.4 installations should use MCP [0.8.1](https://github.com/subhashdasyam/bambustudio-mcp/releases/tag/0.8.1); see the [upstream download-retirement notice](https://github.com/bambulab/BambuStudio/issues/13814).
 
 Download the AppImage:

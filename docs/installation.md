@@ -9,7 +9,7 @@ The server runs outside BambuStudio. You do not need to change or compile BambuS
 
 | Item | Requirement |
 | --- | --- |
-| System | Linux x86-64 with the libraries that the selected AppImage requires |
+| System | macOS with Bambu Studio installed or Linux x86-64 with the AppImage dependencies |
 | Python | 3.11 or later |
 | Package manager | [uv](https://docs.astral.sh/uv/getting-started/installation/) |
 | Client | Claude Code or Codex with MCP support |
@@ -17,7 +17,20 @@ The server runs outside BambuStudio. You do not need to change or compile BambuS
 | Download tools | `curl` and `chmod` for the README commands |
 
 The documented runtime uses the Ubuntu 24.04 AppImage. This is the package used for local verification.
-Windows, macOS, ARM, and other release assets do not have equivalent verification here.
+The macOS setup below uses the desktop app directly. Windows is unverified.
+
+## macOS
+
+After preparing the server in the README, point it at the matching desktop installation.
+The native server and Studio share local paths. Keep the workspace outside the app bundle.
+
+```bash
+export BAMBUSTUDIO_EXECUTABLE="/Applications/BambuStudio.app/Contents/MacOS/BambuStudio"
+export BAMBUSTUDIO_PROFILES="/Applications/BambuStudio.app/Contents/Resources/profiles"
+export BAMBUSTUDIO_WORKSPACE="$HOME/.local/share/bambustudio-mcp/workspace"
+```
+
+Continue with the [client setup](clients.md). Check `get_environment` after Studio updates.
 
 ## Get the official AppImage
 
