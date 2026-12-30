@@ -46,6 +46,8 @@ Start with an STL model or a saved 3MF project. Export the configured result as 
 > It runs outside BambuStudio and does not change BambuStudio source code.
 > It works with saved projects, not unsaved changes in the GUI.
 
+For local Python automation without the MCP server, install `./studio-cli`. Its [`run_export`](studio-cli/bambu_studio_cli/__init__.py) function returns Studio’s native report. Use a fresh scratch directory for each export.
+
 [Quick start](#-quick-start) · [Example requests](#-give-your-assistant-a-print-brief) · [Documentation](#-go-deeper) · [Evidence](docs/verification.md)
 
 ## ✨ What it does for your print

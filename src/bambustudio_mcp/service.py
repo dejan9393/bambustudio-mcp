@@ -15,6 +15,8 @@ from pathlib import Path
 
 import psutil
 
+from bambu_studio_cli import run_export
+
 from .catalog import Catalog
 from .common import atomic_json, identifier, locked
 from .geometry import analyze
@@ -97,9 +99,12 @@ class Service:
                 filaments.append(str(name))
             if filaments:
                 arguments += ["--load-filaments", ";".join(filaments)]
-            arguments += ["--export-3mf", "imported.3mf", str(source)]
-            self.runtime.run(arguments, inputs)
-            shutil.copyfile(inputs / "imported.3mf", working)
+            imported = inputs / "imported.3mf"
+            run_export(
+                self.runtime.executable, imported, [*arguments, str(source)],
+                timeout=1800, data_dir=inputs / "studio-data",
+            )
+            shutil.copyfile(imported, working)
             project = Project(working)
         state = {"project_id": project_id, "head": revision, "source": str(source)}
         atomic_json(directory / "project.json", state)

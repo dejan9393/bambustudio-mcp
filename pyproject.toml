@@ -28,4 +28,4 @@ testpaths = ["tests"]
 asyncio_mode = "auto"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/bambustudio_mcp"]
+packages = ["src/bambustudio_mcp", "studio-cli/bambu_studio_cli"]

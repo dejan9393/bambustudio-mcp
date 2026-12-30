@@ -149,19 +149,3 @@ class Runtime:
             return base
 
         return resolve(paths[0], set())
-
-    def run(self, arguments: list[str], directory: Path, timeout=1800):
-        self.require()
-        directory.mkdir(parents=True, exist_ok=True)
-        with (directory / "studio.log").open("w") as log:
-            result = subprocess.run([str(self.executable), "--datadir", str(directory / "studio-data"),
-                                     "--outputdir", str(directory), *arguments], cwd=directory,
-                                    stdout=log, stderr=subprocess.STDOUT, timeout=timeout)
-        if result.returncode:
-            raise ValueError(f"Studio exited {result.returncode}: {(directory / 'studio.log').read_text()[-3000:]}")
-        result_file = directory / "result.json"
-        if result_file.is_file():
-            data = json.loads(result_file.read_text())
-            if data.get("return_code") != 0:
-                raise ValueError(f"Studio rejected the operation: {data}")
-        return result

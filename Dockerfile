@@ -5,6 +5,7 @@ ARG MCP_GID=65532
 WORKDIR /app
 COPY pyproject.toml README.md LICENSE NOTICE.md ./
 COPY src/ ./src/
+COPY studio-cli/ ./studio-cli/
 RUN apt-get update && apt-get install -y --no-install-recommends openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid "$MCP_GID" mcp \

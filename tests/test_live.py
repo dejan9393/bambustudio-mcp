@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from bambu_studio_cli import run_export
 from bambustudio_mcp.project import Project, children, metadata
 from bambustudio_mcp.runtime import Runtime
 from bambustudio_mcp.service import Service
@@ -93,8 +94,11 @@ def test_real_studio_roundtrip(tmp_path):
     assert report["meshes"][0]["sampled_thickness_count"] > 0
     direct = tmp_path / "direct"
     original = service._directory(pid) / f"{revision}.3mf"
-    service.runtime.run(["--slice", "0", "--export-3mf", "direct.3mf", str(original)], direct)
-    reference = json.loads((direct / "result.json").read_text())["sliced_plates"][0]
+    report = run_export(
+        service.runtime.executable, direct / "direct.3mf", [str(original)],
+        plate=0, timeout=1800, data_dir=direct / "studio-data",
+    )
+    reference = report["sliced_plates"][0]
     # Studio varies generated paths between independent runs. Check estimates and material separately.
     assert reference["total_predication"] == pytest.approx(baseline["result"]["sliced_plates"][0]["total_predication"], rel=.01)
     assert reference["filaments"][0]["total_used_g"] == pytest.approx(baseline["result"]["sliced_plates"][0]["filaments"][0]["total_used_g"], rel=.001)

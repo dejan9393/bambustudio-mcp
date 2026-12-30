@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bambu-studio-cli"
+version = "0.1.0"
+description = "Run Bambu Studio project exports and slices"
+requires-python = ">=3.10"
+license = "AGPL-3.0-or-later"
+
+[tool.hatch.build.targets.wheel]
+packages = ["bambu_studio_cli"]
