@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -16,28 +17,27 @@ class Runtime:
         supplied = executable or os.environ.get("BAMBUSTUDIO_EXECUTABLE", "")
         self.executable = Path(supplied).expanduser().resolve() if supplied else None
         root = profiles or os.environ.get("BAMBUSTUDIO_PROFILES", "")
-        if not root and self.executable:
-            for parent in [self.executable.parent, self.executable.parent.parent]:
-                if (parent / "resources/profiles").is_dir():
-                    root = str(parent / "resources/profiles")
-                    break
-        self.profiles = Path(root).expanduser().resolve() if root else None
+        self.profiles = Path(root).expanduser().resolve() if root else self._bundled_profiles()
         self.catalog = Catalog()
+
+    def _bundled_profiles(self):
+        if self.executable:
+            binary = self.executable.parent
+            for path in (binary / "resources", binary.parent / "Resources", binary.parent / "resources"):
+                if (path / "profiles").is_dir():
+                    return (path / "profiles").resolve()
+        return None
 
     def profile_origin(self):
         """Distinguish the matching packaged tree from stale or custom profiles."""
         if not self.profiles or not self.profiles.is_dir():
             return "missing"
-        packaged_runtime = False
-        for root in ([self.executable.parent, self.executable.parent.parent] if self.executable else []):
-            bundled = root / "resources/profiles"
-            if bundled.is_dir():
-                packaged_runtime = True
-                if self.profiles == bundled.resolve():
-                    return "matching_bundled"
+        bundled = self._bundled_profiles()
+        if bundled and self.profiles.samefile(bundled):
+            return "matching_bundled"
         # An extracted AppImage has AppRun two levels above resources/profiles.
         # Do not run a second, unrelated executable just to inspect profiles.
-        if (packaged_runtime and self.profiles.name == "profiles" and self.profiles.parent.name == "resources"
+        if (bundled and self.profiles.name == "profiles" and self.profiles.parent.name == "resources"
                 and (self.profiles.parent.parent / "AppRun").is_file()):
             return "different_bundled"
         return "custom_unverified"
@@ -49,7 +49,7 @@ class Runtime:
                   "profiles": str(self.profiles) if self.profiles else None,
                   "profile_origin": profile_origin,
                   "coverage": {k: v for k, v in self.catalog.data["coverage"].items()
-                               if k not in {"matrix", "runtime_roundtrip_verified"}}, "transport": "stdio", "platform": "linux"}
+                               if k not in {"matrix", "runtime_roundtrip_verified"}}, "transport": "stdio", "platform": sys.platform}
         if not self.executable or not self.executable.is_file():
             return dict(report, error="Set BAMBUSTUDIO_EXECUTABLE to Studio or the packaged AppRun launcher")
         try:

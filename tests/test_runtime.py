@@ -224,3 +224,16 @@ def test_slots_sparse_dense_and_legacy_capacity(service, opened):
     # Preserve an inherited nullable capacity as unknown rather than asserting
     # hardware capacity from incomplete metadata (no upper-bound claim).
     Catalog.validate_combination(dict(valid, extruder_max_nozzle_count=[1, None]), ["extruder_nozzle_slot"])
+
+
+@pytest.mark.parametrize("binary,resources", [
+    ("MacOS/Studio", "Resources"),
+    ("AppRun", "resources"),
+])
+def test_bundled_profile_discovery(tmp_path, monkeypatch, binary, resources):
+    monkeypatch.delenv("BAMBUSTUDIO_PROFILES", raising=False)
+    profiles = tmp_path / resources / "profiles"
+    profiles.mkdir(parents=True)
+    runtime = Runtime(executable=str(tmp_path / binary))
+    assert runtime.profiles.samefile(profiles)
+    assert runtime.profile_origin() == "matching_bundled"

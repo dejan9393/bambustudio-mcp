@@ -13,6 +13,8 @@ import time
 import uuid
 from pathlib import Path
 
+import psutil
+
 from .catalog import Catalog
 from .common import atomic_json, identifier, locked
 from .geometry import analyze
@@ -579,15 +581,15 @@ class Service:
         with (job / "worker.log").open("w") as log:
             process = subprocess.Popen([sys.executable, "-m", "bambustudio_mcp.worker", str(job)],
                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
-        atomic_json(job / "process.json", {"pid": process.pid, "start_ticks": self._process_ticks(process.pid)})
+        atomic_json(job / "process.json", {"pid": process.pid, "created_at": self._process_start(process.pid)})
         return self.get_job(job_id)
 
     @staticmethod
-    def _process_ticks(pid):
+    def _process_start(pid):
         try:
-            fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
-            return None if fields[0] == "Z" else fields[19]
-        except (OSError, IndexError):
+            process = psutil.Process(pid)
+            return None if process.status() == psutil.STATUS_ZOMBIE else process.create_time()
+        except psutil.NoSuchProcess:
             return None
 
     def get_job(self, job_id):
@@ -597,8 +599,8 @@ class Service:
         state = json.loads((job / "state.json").read_text())
         if state["status"] in {"queued", "running"} and (job / "process.json").exists():
             process = json.loads((job / "process.json").read_text())
-            current = self._process_ticks(process["pid"])
-            if current is None or current != process["start_ticks"]:
+            current = self._process_start(process["pid"])
+            if current is None or current != process["created_at"]:
                 state = json.loads((job / "state.json").read_text())
                 if state["status"] in {"queued", "running"}:
                     state.update(status="cancelled" if (job / "cancelled").exists() else "interrupted",
@@ -622,7 +624,7 @@ class Service:
         if state.get("active_job_id"):
             self.cancel_job(state["active_job_id"])
         process = json.loads((job / "process.json").read_text())
-        if self._process_ticks(process["pid"]) == process["start_ticks"]:
+        if process["created_at"] is not None and self._process_start(process["pid"]) == process["created_at"]:
             try:
                 os.killpg(process["pid"], signal.SIGTERM)
             except ProcessLookupError:
@@ -660,7 +662,7 @@ class Service:
         with (job / "worker.log").open("w") as log:
             process = subprocess.Popen([sys.executable, "-m", "bambustudio_mcp.worker", str(job)],
                                        stdout=log, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
-        atomic_json(job / "process.json", {"pid": process.pid, "start_ticks": self._process_ticks(process.pid)})
+        atomic_json(job / "process.json", {"pid": process.pid, "created_at": self._process_start(process.pid)})
         return self.get_job(job_id)
 
     async def _evaluate_candidates(self, project_id, revision, candidates, constraints, comparison_directory):

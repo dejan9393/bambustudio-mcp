@@ -71,17 +71,33 @@ def test_cancel_running_job(service, opened):
     assert await_job(service, job)["status"] == "cancelled"
 
 
+@pytest.mark.parametrize("created_at", [None, 1.0])
+def test_cancel_requires_verified_worker_identity(service, monkeypatch, created_at):
+    from unittest.mock import Mock
+
+    job_id = "a" * 32
+    directory = service.workspace / "jobs" / job_id
+    directory.mkdir(parents=True)
+    (directory / "process.json").write_text(json.dumps({"pid": 123, "created_at": created_at}))
+    monkeypatch.setattr(service, "get_job", lambda _: {"status": "running"})
+    monkeypatch.setattr(service, "_process_start", lambda _: None if created_at is None else 2.0)
+    kill = Mock()
+    monkeypatch.setattr(os, "killpg", kill)
+    service.cancel_job(job_id)
+    kill.assert_not_called()
+
+
 def test_completed_worker_state_is_not_overwritten(service, tmp_path, monkeypatch):
     from bambustudio_mcp.common import atomic_json
     job_id = "a" * 32
     directory = service.workspace / "jobs" / job_id
     directory.mkdir(parents=True)
     atomic_json(directory / "state.json", {"job_id": job_id, "status": "running"})
-    atomic_json(directory / "process.json", {"pid": 123, "start_ticks": "1"})
+    atomic_json(directory / "process.json", {"pid": 123, "created_at": "1"})
     def completed(_pid):
         atomic_json(directory / "state.json", {"job_id": job_id, "status": "succeeded"})
         return None
-    monkeypatch.setattr(service, "_process_ticks", completed)
+    monkeypatch.setattr(service, "_process_start", completed)
     assert service.get_job(job_id)["status"] == "succeeded"
 
 
