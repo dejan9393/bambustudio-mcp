@@ -61,51 +61,88 @@ class Service:
         return {"project_id": state["project_id"], "revision": revision, "parent": parent, "changes": changes,
                 "slice_valid": False, "path": str(directory / f"{revision}.3mf")}
 
-    def open_project(self, path, machine_profile=None, process_profile=None, filament_profiles=None):
+    @staticmethod
+    def _profile_arguments(inputs, profiles):
+        arguments = []
+        general = []
+        for kind in ("machine", "process"):
+            if kind in profiles:
+                name = inputs / f"{kind}.json"
+                atomic_json(name, profiles[kind])
+                general.append(str(name))
+        if general:
+            arguments += ["--load-settings", ";".join(general)]
+        filaments = []
+        for i, profile in enumerate(profiles["filament"]):
+            name = inputs / f"filament-{i}.json"
+            atomic_json(name, profile)
+            filaments.append(str(name))
+        if filaments:
+            arguments += ["--load-filaments", ";".join(filaments)]
+        return arguments
+
+    def _prepare_plate(self, source, destination, profiles, plate_index, copies):
+        selected = Project(source)
+        expected = selected.select_plate(plate_index, copies)
+        if "process" in profiles:
+            # Explicit Studio profile files take precedence over the 3MF's process overrides.
+            overrides = selected.settings.get("different_settings_to_system") or [""]
+            process = profiles["process"]
+            for key in process.keys() & set(overrides[0].split(";")):
+                editable_setting(key, process, self.catalog)
+                process[key] = selected.settings[key]
+        selected.save(destination)
+        return expected
+
+    def open_project(self, path, machine_profile=None, process_profile=None, filament_profiles=None,
+                     *, plate_index=None, copies=1):
         source = Path(path).expanduser().resolve()
         if not source.is_file():
             raise ValueError("Input file does not exist")
+        is_project = source.suffix.lower() == ".3mf"
+        if copies != 1 and plate_index is None:
+            raise ValueError("Specify plate_index when requesting copies")
+        if plate_index is not None:
+            if not is_project:
+                raise ValueError("Plate selection requires a 3MF project")
+            if machine_profile and not process_profile:
+                raise ValueError("Select a matching process profile when switching printers")
+        if not is_project and not (machine_profile and process_profile and filament_profiles):
+            raise ValueError("Model import requires explicit machine, process, and filament profiles")
+
         project_id, revision = uuid.uuid4().hex, uuid.uuid4().hex
         directory = self.workspace / "projects" / project_id
         directory.mkdir(parents=True)
         working = directory / f"{revision}.3mf"
-        profiles = {}
-        for kind, name in [("machine", machine_profile), ("process", process_profile)]:
-            if name:
-                profiles[kind] = self.runtime.resolve_profile(name, kind)
-        profiles["filament"] = [self.runtime.resolve_profile(name, "filament") for name in (filament_profiles or [])]
-        if source.suffix.lower() == ".3mf" and not any([machine_profile, process_profile, filament_profiles]):
+        if is_project and plate_index is None and not any((machine_profile, process_profile, filament_profiles)):
             project = Project(source)
             shutil.copyfile(source, working)
         else:
             self.runtime.require()
-            if source.suffix.lower() != ".3mf" and not (machine_profile and process_profile and filament_profiles):
-                raise ValueError("Model import requires explicit machine, process, and filament profiles")
             inputs = directory / "import"
             inputs.mkdir()
+            profiles = {kind: self.runtime.resolve_profile(name, kind) for kind, name in
+                        (("machine", machine_profile), ("process", process_profile)) if name}
+            profiles["filament"] = [self.runtime.resolve_profile(name, "filament")
+                                    for name in filament_profiles or []]
+            model = source
             arguments = []
-            general = []
-            for kind in ("machine", "process"):
-                if kind in profiles:
-                    name = inputs / f"{kind}.json"
-                    atomic_json(name, profiles[kind])
-                    general.append(str(name))
-            if general:
-                arguments += ["--load-settings", ";".join(general)]
-            filaments = []
-            for i, profile in enumerate(profiles["filament"]):
-                name = inputs / f"filament-{i}.json"
-                atomic_json(name, profile)
-                filaments.append(str(name))
-            if filaments:
-                arguments += ["--load-filaments", ";".join(filaments)]
+            if plate_index is not None:
+                model = inputs / "selected.3mf"
+                expected = self._prepare_plate(source, model, profiles, plate_index, copies)
+                arguments = ["--arrange", "1", "--orient", "0"]
+            arguments.extend(self._profile_arguments(inputs, profiles))
             imported = inputs / "imported.3mf"
             run_export(
-                self.runtime.executable, imported, [*arguments, str(source)],
+                self.runtime.executable, imported, [*arguments, str(model)],
                 timeout=1800, data_dir=inputs / "studio-data",
             )
+            project = Project(imported)
+            if plate_index is not None:
+                plates = children(project.config, "plate")
+                if len(plates) != 1 or len(children(plates[0], "model_instance")) != expected:
+                    raise ValueError("Studio could not arrange all copies on one plate")
             shutil.copyfile(imported, working)
-            project = Project(working)
         state = {"project_id": project_id, "head": revision, "source": str(source)}
         atomic_json(directory / "project.json", state)
         atomic_json(directory / f"{revision}.json", {"revision": revision, "parent": None, "changes": []})

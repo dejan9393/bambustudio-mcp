@@ -9,6 +9,7 @@ import os
 import posixpath
 import re
 import tempfile
+import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -159,6 +160,83 @@ class Project:
             visit("3D/3dmodel.model", item.get("objectid"), matrix(item.get("transform")), set(), index)
         return meshes
 
+    def _build_objects(self):
+        build, = children(self.main, "build")
+        objects = {}
+        for item in children(build, "item"):
+            objects.setdefault(item.get("objectid"), []).append(item)
+        return objects
+
+    def select_plate(self, plate_index, copies):
+        """Rebuild only the selected instances. Studio arranges them on import."""
+        plate = self.target("plate", {"plate_index": plate_index})
+        if metadata(plate).get("locked") in {"true", "1"}:
+            raise ValueError("Unlock the plate in Studio before rearranging")
+        if "Metadata/custom_gcode_per_layer.xml" in self.entries:
+            raise ValueError("Use Studio to reassign plate-specific custom G-code")
+        objects = self._build_objects()
+        instances = children(plate, "model_instance")
+        if not instances or type(copies) is not int or copies < 1 or len(instances) * copies > 10000:
+            raise ValueError("Choose a populated plate and a positive quantity up to 10000 instances")
+        selected = {}
+        for instance in instances:
+            fields = metadata(instance)
+            oid, index = fields["object_id"], int(fields["instance_id"])
+            if oid not in objects or not 0 <= index < len(objects[oid]):
+                raise ValueError("Plate references an unknown build instance")
+            item = objects[oid][index]
+            if item.get("printable") in {"false", "0"}:
+                raise ValueError("Remove non-printable instances before rearranging")
+            selected.setdefault(oid, []).append(item)
+            plate.remove(instance)
+
+        build, = children(self.main, "build")
+        build[:] = []
+        for obj in children(self.config, "object"):
+            if obj.get("id") not in selected:
+                self.config.remove(obj)
+        for node in children(self.config, "plate") + children(self.config, "assemble"):
+            if node is not plate:
+                self.config.remove(node)
+        set_metadata(plate, "plater_id", "1")
+        for oid, items in selected.items():
+            for i, original in enumerate(items * copies):
+                item = copy.deepcopy(original)
+                if f"{{{PRODUCTION}}}UUID" in item.attrib:
+                    item.set(f"{{{PRODUCTION}}}UUID", str(uuid.uuid4()))
+                build.append(item)
+                instance = ET.SubElement(plate, "model_instance")
+                set_metadata(instance, "object_id", oid)
+                set_metadata(instance, "instance_id", str(i))
+                set_metadata(instance, "identify_id", str(len(build)))
+
+        self._remap_heights(objects, selected)
+        self.dirty_models.add("3D/3dmodel.model")
+        self.dirty_config = True
+        return len(build)
+
+    def _object_ordinal(self, obj):
+        # Height data follows first build occurrence, independent of the config order.
+        return list(self._build_objects()).index(obj.get("id")) + 1
+
+    def _remap_heights(self, objects, selected):
+        positions = {oid: str(i) for i, oid in enumerate(selected, 1)}
+        remap = {str(i): positions[oid] for i, oid in enumerate(objects, 1) if oid in positions}
+        for node in children(self.ranges, "object"):
+            position = remap.get(node.get("id"))
+            if position:
+                node.set("id", position)
+            else:
+                self.ranges.remove(node)
+        self.dirty_ranges = RANGES in self.entries
+        lines = []
+        for line in self.height_lines:
+            key, values = line.removeprefix("object_id=").split("|", 1)
+            if key in remap:
+                lines.append(f"object_id={remap[key]}|{values}")
+        self.height_lines = lines
+        self.dirty_heights = HEIGHTS in self.entries
+
     def describe(self):
         return {"objects": [{"id": obj.get("id"), "metadata": metadata(obj),
                              "volumes": [{"id": p.get("id"), "subtype": p.get("subtype"), "metadata": metadata(p)}
@@ -192,7 +270,7 @@ class Project:
             zmin, zmax = target.get("min_z"), target.get("max_z")
             if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (zmin, zmax)) or not 0 <= zmin < zmax:
                 raise ValueError("Height range requires 0 <= min_z < max_z in millimetres")
-            ordinal = objects.index(obj) + 1
+            ordinal = self._object_ordinal(obj)
             ro = next((o for o in children(self.ranges, "object") if o.get("id") == str(ordinal)), None)
             if ro is None:
                 ro = ET.SubElement(self.ranges, "object", id=str(ordinal))
@@ -336,7 +414,7 @@ class Project:
             if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (z, height)) or z <= last or z < 0 or not min_height <= height <= max_height:
                 raise ValueError("Layer profile needs increasing nonnegative Z and heights within nozzle limits")
             last = z
-        ordinal = children(self.config, "object").index(obj) + 1
+        ordinal = self._object_ordinal(obj)
         prefix = f"object_id={ordinal}|"
         self.height_lines = [line for line in self.height_lines if not line.startswith(prefix)]
         self.height_lines.append(prefix + ";".join(str(v) for pair in profile for v in pair))

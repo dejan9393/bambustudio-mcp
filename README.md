@@ -233,7 +233,12 @@ For a previous registration or a connection error, read the [client guide](docs/
 
 The workflow is **inspect → revise → slice → compare → export → review in BambuStudio**.
 For raw STL imports, select explicit machine, process, and filament profiles with `list_profiles`.
-Saved 3MF projects retain their configuration.
+Open a saved 3MF without options to preserve its layout. For an imported design, use
+`open_project(path, plate_index=2, copies=3)` to arrange three complete sets of the second
+plate on a single new plate. Plate numbers start at 1. When changing printers, supply
+compatible machine, process and filament profiles. The selected plate retains the designer’s
+process overrides. Review the new layout and slice before export. Keep externally planned
+layouts intact by omitting plate selection and copies.
 
 ## 📚 Go deeper
 

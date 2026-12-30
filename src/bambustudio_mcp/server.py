@@ -53,9 +53,10 @@ def create_server(service=None):
 
     @mcp.tool(annotations=write)
     async def open_project(path: str, machine_profile: str | None = None, process_profile: str | None = None,
-                           filament_profiles: list[str] | None = None) -> Annotated[CallToolResult, dict]:
-        """Copy a saved 3MF into an isolated workspace, or import a model with explicit profiles through Studio."""
-        return compact_result(await asyncio.to_thread(service.open_project, path, machine_profile, process_profile, filament_profiles))
+                           filament_profiles: list[str] | None = None, plate_index: int | None = None,
+                           copies: int = 1) -> Annotated[CallToolResult, dict]:
+        """Open a saved project or import with profiles. Set plate_index to arrange copies of one 3MF plate (1-based). Omit it to preserve layout."""
+        return compact_result(await asyncio.to_thread(service.open_project, path, machine_profile, process_profile, filament_profiles, plate_index=plate_index, copies=copies))
 
     @mcp.tool(annotations=read)
     def inspect_project(project_id: str, revision: str | None = None) -> dict:
